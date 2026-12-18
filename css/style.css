@@ -297,6 +297,7 @@ ol.top li.empty{color:#c4b5d1;font-size:14px}
 .geohud{display:flex;gap:18px;flex-wrap:wrap;font-weight:800;font-size:18px}
 .geohud .gt{color:var(--sun);font-variant-numeric:tabular-nums}
 .geohud .gs{margin-inline-start:auto}
+.gnote{margin:0;background:var(--coral);color:#fff;font-weight:600;font-size:15px;border-radius:12px;padding:8px 12px;animation:rise .35s var(--spring) both}
 .geobox{position:relative;height:clamp(380px,62vh,620px);border-radius:16px;overflow:hidden;background:var(--deep)}
 .geoview{position:absolute;inset:0;z-index:0}
 .gsat,.gmly{position:absolute;inset:0}

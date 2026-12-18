@@ -58,6 +58,15 @@
   };
   const fmtKm = d => d < 1 ? Math.round(d * 1000) + ' m' : d < 100 ? d.toFixed(1).replace('.', ',') + ' km' : Math.round(d).toLocaleString('de-DE') + ' km';
   const fmtP = n => Math.round(n).toLocaleString('de-DE');
+  const WHY = {
+    token: 'Kein Mapillary-Token geladen. Seite mit Strg+F5 neu laden.',
+    net: 'Mapillary ist bei {c} nicht erreichbar (Firmennetz oder Werbeblocker sperrt graph.mapillary.com).',
+    none: 'Hier gibt es keine Straßenbilder.',
+    wait: 'Keine Straßenbild-Daten von {c} bekommen.',
+    lib: 'Der Straßenbild-Viewer konnte nicht geladen werden.',
+    gl: 'Dein Browser kann das Straßenbild nicht anzeigen (WebGL ist aus, z. B. Hardwarebeschleunigung deaktiviert oder Remote-Desktop).',
+    img: 'Das Bild lädt nicht (Firmennetz oder Werbeblocker sperrt den Bildserver fbcdn.net).'
+  };
   const okLL = g => Array.isArray(g) && g.length === 2 && g.every(v => typeof v === 'number' && Number.isFinite(v)) && Math.abs(g[0]) <= 90 && Math.abs(g[1]) <= 540;
 
   // Mapillary nur laden, wenn ein Schlüssel eingetragen ist
@@ -116,13 +125,15 @@
       const spots = pickSpots(ctx.rng, region).map(([lat, lng, name, cc]) => ({ lat: lat + (ctx.rng() - 0.5) * 0.003, lng: lng + (ctx.rng() - 0.5) * 0.004, name: region.startsWith('l:') ? name : `${name}, ${LAND[cc][0]}`, pick: ctx.rng() }));
       const street = !!cfg.mapillaryToken;
       const chooser = ctx.players[0].id;
-      const imgs = [];          // Straßenbild je Runde: { id, lat, lng } oder { sat: 1 }
+      const imgs = [];          // Straßenbild je Runde, für alle gleich: { id, lat, lng } oder { sat: 1, why }
+      const localSat = [];      // nur bei mir Satellit (Grund), das Ziel bleibt trotzdem das gemeinsame
       const guesses = {};       // Spieler-ID -> [[lat, lng] | 0 je Runde]
       let r = -1, phase = 'guess', mine = null, submitted = false, tEnd = 0, viewer = null, viewMode = '';
       const timers = [];
 
       stage.innerHTML = `<div class="geo">
         <div class="geohud"><span class="gr"></span><span class="gt"></span><span class="gs">0 Punkte</span></div>
+        <p class="gnote" hidden></p>
         <div class="geobox">
           <div class="geoview"><div class="gsat"></div><div class="gmly" hidden></div><p class="gload" hidden>Bild lädt …</p></div>
           <div class="geomap"><div class="gm"></div>
@@ -177,14 +188,22 @@
       if (street && me === chooser) {
         spots.forEach((s, i) => {
           findImage(s.lat, s.lng, s.pick)
-            .then(x => { imgs[i] = x || { sat: 1 }; })
-            .catch(e => { console.warn(e); imgs[i] = { sat: 1 }; })
+            .then(x => { imgs[i] = x || { sat: 1, why: 'none' }; })
+            .catch(e => { console.warn('Mapillary-Suche fehlgeschlagen', e); imgs[i] = { sat: 1, why: 'net' }; })
             .then(() => { send(); if (i === r) showView(); });
         });
       }
 
+      const note = i => {
+        const n = $('.gnote');
+        const why = !street ? 'token' : localSat[i] || (imgs[i] && imgs[i].sat ? imgs[i].why || 'none' : '');
+        n.hidden = !why;
+        if (why) { n.textContent = 'Satellitenbild statt Straßenbild: ' + (WHY[why] || WHY.none).replace('{c}', chooser === me ? 'dir' : ctx.name(chooser)); console.info('Wo bin ich?', why, n.textContent); }
+      };
+      const satFallback = (i, why) => { localSat[i] = why; if (i === r && phase === 'guess') { showSat(i); } };
       const showSat = i => {
         viewMode = 'sat';
+        note(i);
         mlyEl.hidden = true; satEl.hidden = false; loadEl.hidden = true;
         const s = answer(i);
         smap.setMaxBounds(null);
@@ -197,17 +216,23 @@
         const i = r;
         if (!street) return showSat(i);
         const im = imgs[i];
-        if (!im) { satEl.hidden = true; mlyEl.hidden = true; loadEl.hidden = false; return; }
-        if (im.sat) return showSat(i);
+        if (!im && !localSat[i]) { satEl.hidden = true; mlyEl.hidden = true; loadEl.hidden = false; return; }
+        if (!im || im.sat || localSat[i]) return showSat(i);
         if (viewMode === 'mly' + i) return;
         viewMode = 'mly' + i;
-        satEl.hidden = true; mlyEl.hidden = false; loadEl.hidden = true;
+        satEl.hidden = true; mlyEl.hidden = false; loadEl.hidden = true; note(i);
+        let mly;
+        try { mly = await loadMapillary(); } catch (e) { console.warn(e); return satFallback(i, 'lib'); }
+        if (r !== i) return;
+        if (mly.isSupported && !mly.isSupported()) return satFallback(i, 'gl');
         try {
-          const mly = await loadMapillary();
-          if (r !== i) return;
-          if (!viewer) viewer = new mly.Viewer({ accessToken: cfg.mapillaryToken, container: mlyEl, imageId: im.id, component: { cover: false } });
-          else await viewer.moveTo(im.id);
-        } catch (e) { console.warn(e); imgs[i] = { sat: 1 }; showSat(i); }
+          if (!viewer) viewer = new mly.Viewer({ accessToken: cfg.mapillaryToken, container: mlyEl, component: { cover: false } });
+          // Lädt das Bild nicht (z. B. Bildserver gesperrt), nach 10 Sekunden aufs Satellitenbild
+          await Promise.race([viewer.moveTo(im.id), new Promise((_, rej) => setTimeout(() => rej(new Error('Zeitüberschreitung')), 10000))]);
+        } catch (e) {
+          console.warn('Straßenbild lädt nicht', e);
+          if (r === i && viewMode === 'mly' + i) satFallback(i, /webgl/i.test(String(e)) ? 'gl' : 'img');
+        }
       };
 
       const hud = () => {
@@ -219,7 +244,7 @@
         const left = Math.max(0, Math.ceil((tEnd - performance.now()) / 1000));
         $('.gt').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
         // Ohne Straßenbild nach 8 Sekunden aufs Satellitenbild ausweichen
-        if (street && !imgs[r] && performance.now() > tEnd - (GUESS - 8) * 1000) { imgs[r] = { sat: 1 }; showView(); }
+        if (street && !imgs[r] && !localSat[r] && performance.now() > tEnd - (GUESS - 8) * 1000) satFallback(r, 'wait');
         if (left <= 0) { submit(); reveal(); }
         else check();
       };
@@ -228,7 +253,7 @@
       const startRound = i => {
         r = i; phase = 'guess'; mine = null; submitted = false;
         if (myPin) { gmap.removeLayer(myPin); myPin = null; }
-        $('.georev').hidden = true; $('.geoview').hidden = false; mapBox.hidden = false;
+        $('.georev').hidden = true; $('.geoview').hidden = false; mapBox.hidden = false; $('.gnote').hidden = true;
         sub.disabled = true; sub.textContent = 'Nadel setzen';
         homeMap(); timers.push(setTimeout(() => { gmap.invalidateSize(); if (!mine) homeMap(); }, 60)); resizeMap();
         tEnd = performance.now() + GUESS * 1000;
@@ -276,6 +301,7 @@
       const reveal = () => {
         if (phase !== 'guess') return;
         phase = 'reveal';
+        $('.gnote').hidden = true;
         $('.geoview').hidden = true; mapBox.hidden = true; $('.georev').hidden = false;
         $('.gt').textContent = r + 1 < ROUNDS ? 'Auflösung' : 'Ende';
         hud(); send();
@@ -298,8 +324,9 @@
         if (id === chooser && Array.isArray(x.img)) {
           x.img.slice(0, ROUNDS).forEach((im, i) => {
             if (imgs[i] || !im) return;
-            if (im.sat) imgs[i] = { sat: 1 };
+            if (im.sat) imgs[i] = { sat: 1, why: im.why === 'net' ? 'net' : 'none' };
             else if (typeof im.id === 'string' && /^\d{1,30}$/.test(im.id) && okLL([im.lat, im.lng])) imgs[i] = { id: im.id, lat: im.lat, lng: im.lng };
+            if (localSat[i] === 'wait') localSat[i] = '';
             if (i === r) showView();
           });
         }
