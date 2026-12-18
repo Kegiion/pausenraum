@@ -218,11 +218,11 @@
         const i = r;
         if (!street) return showSat(i);
         const im = imgs[i];
-        if (!im && !localSat[i]) { satEl.hidden = true; mlyEl.hidden = true; loadEl.hidden = false; return; }
+        if (!im && !localSat[i]) { satEl.hidden = true; mlyEl.hidden = true; loadEl.hidden = false; loadEl.textContent = 'Suche Straßenbild …'; return; }
         if (!im || im.sat || localSat[i]) return showSat(i);
         if (viewMode === 'mly' + i) return;
         viewMode = 'mly' + i;
-        satEl.hidden = true; mlyEl.hidden = false; loadEl.hidden = true; note(i);
+        satEl.hidden = true; mlyEl.hidden = false; loadEl.hidden = false; loadEl.textContent = 'Straßenbild lädt …'; note(i);
         let mly;
         try { mly = await loadMapillary(); } catch (e) { console.warn(e); return satFallback(i, 'lib'); }
         if (r !== i) return;
@@ -231,6 +231,7 @@
           if (!viewer) viewer = new mly.Viewer({ accessToken: cfg.mapillaryToken, container: mlyEl, component: { cover: false } });
           // Lädt das Bild nicht (z. B. Bildserver gesperrt), nach 10 Sekunden aufs Satellitenbild
           await Promise.race([viewer.moveTo(im.id), new Promise((_, rej) => setTimeout(() => rej(new Error('Zeitüberschreitung')), 10000))]);
+          if (r === i && viewMode === 'mly' + i) loadEl.hidden = true;
         } catch (e) {
           console.warn('Straßenbild lädt nicht', e);
           if (r === i && viewMode === 'mly' + i) satFallback(i, /webgl/i.test(String(e)) ? 'gl' : 'img');
