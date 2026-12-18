@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pausenraum · Spiele für die Kaffeepause</title>
+<meta name="description" content="Kleine Live-Spiele für die Pause mit Kollegen: Raum erstellen, Link teilen, gegeneinander spielen. Ohne Konto, ohne Installation.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M8 14h20v12a8 8 0 0 1-8 8h-4a8 8 0 0 1-8-8z' fill='%23ffcf3f'/%3E%3Cpath d='M28 17h3a4 4 0 0 1 0 8h-3' fill='none' stroke='%23ffcf3f' stroke-width='3'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="hdr">
+  <a class="logo" href="./"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M8 14h20v12a8 8 0 0 1-8 8h-4a8 8 0 0 1-8-8z" fill="#ffcf3f"/><path d="M28 17h3a4 4 0 0 1 0 8h-3" fill="none" stroke="#ffcf3f" stroke-width="3"/><path d="M14 4c-2 3 2 4 0 7M21 4c-2 3 2 4 0 7" stroke="#ff5a4e" stroke-width="2.5" fill="none" stroke-linecap="round"/></svg>Pausenraum</a>
+</header>
+
+<main id="landing">
+  <section class="hero">
+    <div class="pitch">
+      <h1>Fünf Minuten Pause? Spielt gegeneinander.</h1>
+      <p>Einer macht einen Raum auf, alle anderen kommen per Link dazu. Sechs schnelle Spiele, live gegen die Kollegen, mit Punktestand über die ganze Pause. Ohne Konto, ohne Installation.</p>
+      <p id="mode" class="mode" hidden></p>
+    </div>
+    <div class="joinbox">
+      <p id="invite" class="invite" hidden></p>
+      <label for="name">Dein Name</label>
+      <input id="name" maxlength="20" autocomplete="nickname" placeholder="z. B. Sam">
+      <span class="lbl">Deine Farbe</span>
+      <div id="colors" class="colors"></div>
+      <button id="create" class="btn big">Neuen Raum erstellen</button>
+      <form id="joinform" class="joinrow">
+        <label for="code" class="sr">Raum-Code</label>
+        <input id="code" maxlength="6" placeholder="Raum-Code" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button class="btn ghost" type="submit">Beitreten</button>
+      </form>
+      <p id="err" class="err" aria-live="polite"></p>
+    </div>
+  </section>
+  <section class="grid" id="showcase" aria-label="Spiele"></section>
+  <section id="bestenliste" class="boards">
+    <div class="in">
+      <h2>Ewige Bestenliste</h2>
+      <p class="note">Die besten Ergebnisse aller Räume, ein Eintrag pro Name.</p>
+      <div id="boards" class="bgrid"></div>
+    </div>
+  </section>
+</main>
+
+<main id="room" hidden>
+  <div class="roombar">
+    <div class="rc"><span>Raum</span><b id="rcode"></b></div>
+    <button id="copy" class="btn">Link kopieren</button>
+    <span id="conn" class="conn"></span>
+    <button id="leave" class="btn ghost">Raum verlassen</button>
+  </div>
+  <div class="roomgrid">
+    <section id="main" class="mainarea"></section>
+    <aside class="side">
+      <h2>Punktestand <small id="pcount"></small></h2>
+      <ol id="plist" class="plist"></ol>
+      <p class="fine">Platz 1 bekommt 3 Punkte, Platz 2 zwei, Platz 3 einen.</p>
+    </aside>
+  </div>
+</main>
+
+<footer><p>Pausenraum · Spiele für die Kaffeepause. Dein Name ist nur für die Leute im Raum und in der Bestenliste sichtbar.</p></footer>
+
+<script src="config.js"></script>
+<script src="vendor/supabase-2.119.2.js"></script>
+<script src="js/lib.js"></script>
+<script src="js/net.js"></script>
+<script src="js/games/reaktion.js"></script>
+<script src="js/games/tippen.js"></script>
+<script src="js/games/kabel.js"></script>
+<script src="js/games/flieger.js"></script>
+<script src="js/games/minen.js"></script>
+<script src="js/games/vier.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
