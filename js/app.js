@@ -181,6 +181,7 @@
     }
     renderMain();
     if (!game.isPlayer && !g.spectate) return;
+    const startAt = performance.now() + (withCountdown ? COUNTDOWN : 0);
     const startGame = () => {
       if (!game || game.round !== round) return;
       const stage = $('#stage');
@@ -191,7 +192,7 @@
       let pgTimer = 0, pgLast = 0, pgPending = null;
       const flushPg = () => { pgTimer = 0; pgLast = performance.now(); if (pgPending) { send('pg', pgPending); pgPending = null; } };
       const ctx = {
-        seed: S.seed, rng: PR.rng(S.seed), round, isPlayer: game.isPlayer,
+        seed: S.seed, rng: PR.rng(S.seed), round, isPlayer: game.isPlayer, startAt,
         me: { id: me.id, name: me.name, color: me.color },
         players: S.parts.map(id => ({ id, name: nameOf(id), color: colorOf(id) })),
         name: nameOf, color: colorOf, present,
@@ -218,14 +219,16 @@
       try { game.cleanup = g.mount(stage, ctx) || null; } catch (e) { console.error(e); }
       if (innerWidth < 700) stage.scrollIntoView({ block: 'start' });
     };
-    if (withCountdown) {
+    if (withCountdown && !g.ownCountdown) {
       const cd = $('#cd');
       const t0 = performance.now();
       const tickCd = () => {
         if (!game || game.round !== round) return;
         const left = Math.ceil((COUNTDOWN - (performance.now() - t0)) / 1000);
         if (left <= 0) return startGame();
-        cd.hidden = false; cd.querySelector('b').textContent = left;
+        cd.hidden = false;
+        const b = cd.querySelector('b');
+        if (b.textContent !== String(left)) { b.textContent = left; b.classList.remove('tick'); void b.offsetWidth; b.classList.add('tick'); }
         game.cd = setTimeout(tickCd, 100);
       };
       tickCd();
@@ -243,11 +246,21 @@
     const rows = [...list.map(p => p.id), ...gone].sort((a, b) => pts(b) - pts(a));
     const h = hostId();
     const playing = S && (S.phase === 'countdown' || S.phase === 'play');
-    return rows.map(id => {
+    const out = rows.map(id => {
       const away = !ids.has(id);
+      const cls = (seenRows.has(id) ? '' : ' new') + (seenPts[id] !== undefined && seenPts[id] !== pts(id) ? ' bump' : '');
       const status = playing && S.parts.includes(id) ? (live[id]?.l || (got[id] ? got[id].l : 'spielt …')) : playing ? 'schaut zu' : '';
-      return `<li class="${id === me.id ? 'me' : ''}${away ? ' away' : ''}"><i style="background:${colorOf(id)}"></i><span class="nm">${esc(nameOf(id))}${id === me.id ? ' (du)' : ''}${id === h ? ' <em>Host</em>' : ''}${away ? ' <em>weg</em>' : ''}</span><b>${pts(id)}</b>${status ? `<small>${esc(status)}</small>` : ''}</li>`;
+      return `<li class="${id === me.id ? 'me' : ''}${away ? ' away' : ''}"><i style="background:${colorOf(id)}"></i><span class="nm">${esc(nameOf(id))}${id === me.id ? ' (du)' : ''}${id === h ? ' <em>Host</em>' : ''}${away ? ' <em>weg</em>' : ''}</span><b class="${cls.includes('bump') ? 'bump' : ''}">${pts(id)}</b>${status ? `<small>${esc(status)}</small>` : ''}</li>`.replace('<li class="', `<li class="${cls.includes('new') ? 'new ' : ''}`);
     }).join('');
+    rows.forEach(id => { seenRows.add(id); seenPts[id] = pts(id); });
+    return out;
+  };
+  const seenRows = new Set(), seenPts = {};
+  let animKey = '';
+  const firstTime = k => { const f = animKey !== k; animKey = k; return f; };
+  const confetti = () => {
+    const c = ['#ffcf3f', '#ff5a4e', '#3ddc84', '#5ab0ff', '#c58bff', '#ff7ab6'];
+    return `<div class="confetti" aria-hidden="true">${Array.from({ length: 46 }, () => `<i style="left:${(Math.random() * 100).toFixed(1)}%;background:${c[Math.floor(Math.random() * c.length)]};--dx:${Math.round(Math.random() * 160 - 80)}px;--spin:${Math.round(Math.random() * 900 - 450)}deg;--t:${(1.8 + Math.random() * 1.6).toFixed(2)}s;--d:${(Math.random() * .6).toFixed(2)}s"></i>`).join('')}</div>`;
   };
   let sideQueued = false;
   const queueSide = () => { if (!sideQueued) { sideQueued = true; requestAnimationFrame(() => { sideQueued = false; renderSide(); }); } };
@@ -288,16 +301,18 @@
           if (!as) return 0;
           return g.better === 'low' ? a.r.s - b.r.s : b.r.s - a.r.s;
         });
-      $('#main').innerHTML = `<div class="results"><h2>${esc(g.name)}: Ergebnis</h2>
-        <ol class="podium">${ranked.map((x, i) => `<li class="${x.id === me.id ? 'me' : ''}"><span class="rk">${i + 1}</span><i style="background:${colorOf(x.id)}"></i><span class="nm">${esc(nameOf(x.id))}</span><span class="lb">${esc(x.r?.l || 'kein Ergebnis')}</span><b>${S.gained[x.id] ? '+' + S.gained[x.id] : ''}</b></li>`).join('')}</ol>
+      const won = ranked[0]?.id === me.id && S.gained[me.id] > 0 && firstTime('res|' + S.round);
+      $('#main').innerHTML = `<div class="results">${won ? confetti() : ''}<h2>${esc(g.name)}: Ergebnis</h2>
+        <ol class="podium">${ranked.map((x, i) => `<li class="${x.id === me.id ? 'me' : ''}" style="--i:${i}"><span class="rk">${i + 1}</span><i style="background:${colorOf(x.id)}"></i><span class="nm">${esc(nameOf(x.id))}</span><span class="lb">${esc(x.r?.l || 'kein Ergebnis')}</span><b>${S.gained[x.id] ? '+' + S.gained[x.id] : ''}</b></li>`).join('')}</ol>
         ${host ? `<div class="actions"><button class="btn big" data-again="${g.id}">Nochmal ${esc(g.name)}</button><button class="btn ghost" data-lobby>Anderes Spiel</button></div>`
           : `<p class="hint">${esc(nameOf(hostId()))} entscheidet, was als Nächstes gespielt wird.</p>`}</div>`;
       return;
     }
     // Lobby
     const n = peers.length;
-    $('#main').innerHTML = `<div class="lobby"><h2>${host ? 'Wähle ein Spiel' : `${esc(nameOf(hostId()))} wählt das Spiel`}</h2>
-      <div class="pick">${GAMES.map(x => `<button class="pcard${x.id === S.game ? ' sel' : ''}" data-game="${x.id}" ${host ? '' : 'disabled'}><span class="art">${x.art}</span><span class="pt"><b>${esc(x.name)}</b><small>${esc(x.tag)}</small><span>${esc(x.blurb)}</span></span></button>`).join('')}</div>
+    const anim = firstTime('lobby|' + S.round);
+    $('#main').innerHTML = `<div class="lobby${anim ? ' anim' : ''}"><h2>${host ? 'Wähle ein Spiel' : `${esc(nameOf(hostId()))} wählt das Spiel`}</h2>
+      <div class="pick">${GAMES.map((x, i) => `<button style="--i:${i}" class="pcard${x.id === S.game ? ' sel' : ''}" data-game="${x.id}" ${host ? '' : 'disabled'}><span class="art">${x.art}</span><span class="pt"><b>${esc(x.name)}</b><small>${esc(x.tag)}</small><span>${esc(x.blurb)}</span></span></button>`).join('')}</div>
       <div class="startbar">${host
         ? (n < (g.min || 1) ? `<p>${esc(g.name)} braucht mindestens ${g.min} Leute. Teile den Raum-Link!</p>`
           : `<button class="btn big" data-start>${esc(g.name)} starten</button><p>${n === 1 ? 'Du bist noch allein. Teile den Link, oder spiel schon mal eine Runde.' : g.pick ? 'Zwei aus dem Raum spielen, der Rest schaut zu.' : `Alle ${n} spielen mit.`}</p>`)
@@ -389,7 +404,7 @@
   });
   codeIn.addEventListener('input', () => { codeIn.value = cleanCode(codeIn.value); });
 
-  $('#showcase').innerHTML = GAMES.map(g => `<article class="card"><div class="art">${g.art}</div><div class="txt"><h3>${esc(g.name)}</h3><p class="tag">${esc(g.tag)}</p><p>${esc(g.blurb)}</p></div></article>`).join('');
+  $('#showcase').innerHTML = GAMES.map((g, i) => `<article class="card" style="--i:${i}"><div class="art">${g.art}</div><div class="txt"><h3>${esc(g.name)}</h3><p class="tag">${esc(g.tag)}</p><p>${esc(g.blurb)}</p></div></article>`).join('');
   $('#mode').textContent = Net.live ? '' : 'Demo-Modus: Supabase ist noch nicht eingerichtet. Räume funktionieren nur zwischen Tabs in diesem Browser.';
   $('#mode').hidden = Net.live;
 

@@ -9,6 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -18,9 +19,16 @@
 
 <main id="landing">
   <section class="hero">
+    <div class="floaties" aria-hidden="true">
+      <svg style="left:46%;top:8%;--s:46px;--t:6s;--rot:-12deg" viewBox="0 0 40 40"><rect x="4" y="4" width="32" height="32" rx="8" fill="#fff8e6" stroke="#22142f" stroke-width="3"/><circle cx="14" cy="14" r="3.5" fill="#22142f"/><circle cx="26" cy="26" r="3.5" fill="#22142f"/><circle cx="20" cy="20" r="3.5" fill="#22142f"/></svg>
+      <svg style="left:50%;top:50%;--s:40px;--t:7s;--d:-2s" viewBox="0 0 40 40"><circle cx="20" cy="20" r="16" fill="#ff5a4e" stroke="#22142f" stroke-width="3"/><circle cx="20" cy="20" r="6" fill="#fff8e6"/></svg>
+      <svg style="left:47%;top:86%;--s:52px;--t:8s;--d:-4s;--rot:10deg" viewBox="0 0 40 40"><path d="M20 3l5 11 12 1-9 8 3 12-11-6-11 6 3-12-9-8 12-1z" fill="#3ddc84" stroke="#22142f" stroke-width="3" stroke-linejoin="round"/></svg>
+      <svg style="left:88%;top:4%;--s:38px;--t:6.5s;--d:-1s" viewBox="0 0 40 40"><path d="M8 14h20v12a8 8 0 0 1-8 8h-4a8 8 0 0 1-8-8z" fill="#fff8e6" stroke="#22142f" stroke-width="3"/><path d="M28 17h3a4 4 0 0 1 0 8h-3" fill="none" stroke="#22142f" stroke-width="3"/></svg>
+      <svg style="left:22%;top:2%;--s:34px;--t:9s;--d:-3s;--rot:20deg" viewBox="0 0 40 40"><path d="M6 30L20 6l14 24z" fill="#5ab0ff" stroke="#22142f" stroke-width="3" stroke-linejoin="round"/></svg>
+    </div>
     <div class="pitch">
-      <h1>Fünf Minuten Pause? Spielt gegeneinander.</h1>
-      <p>Einer macht einen Raum auf, alle anderen kommen per Link dazu. Sechs schnelle Spiele, live gegen die Kollegen, mit Punktestand über die ganze Pause. Ohne Konto, ohne Installation.</p>
+      <h1>Fünf Minuten Pause? <em>Spielt gegeneinander.</em></h1>
+      <p>Einer macht einen Raum auf, alle anderen kommen per Link dazu. Sieben schnelle Spiele, live gegen die Kollegen, mit Punktestand über die ganze Pause. Ohne Konto, ohne Installation.</p>
       <p id="mode" class="mode" hidden></p>
     </div>
     <div class="joinbox">
@@ -77,6 +85,9 @@
 <script src="js/games/flieger.js"></script>
 <script src="js/games/minen.js"></script>
 <script src="js/games/vier.js"></script>
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="js/games/geo-orte.js"></script>
+<script src="js/games/geo.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

@@ -4,7 +4,7 @@
 
 create table if not exists public.scores (
   id bigint generated always as identity primary key,
-  game text not null check (game in ('reaktion', 'tippen', 'kabel', 'flieger', 'minen')),
+  game text not null check (game in ('reaktion', 'tippen', 'kabel', 'flieger', 'minen', 'geo')),
   name text not null check (char_length(name) between 1 and 20),
   value real not null check (value > 0 and value < 100000),
   created_at timestamptz not null default now()
