@@ -228,6 +228,8 @@
         if (r !== i) return;
         if (mly.isSupported && !mly.isSupported()) return satFallback(i, 'gl');
         try {
+          // Mapillarys CSS setzt position: relative, dann hätte der Viewer keine Höhe. Direkt am Element erzwingen.
+          mlyEl.style.cssText = 'position:absolute;top:0;right:0;bottom:0;left:0';
           if (!viewer) viewer = new mly.Viewer({ accessToken: cfg.mapillaryToken, container: mlyEl, component: { cover: false } });
           else viewer.resize();
           // Lädt das Bild nicht (z. B. Bildserver gesperrt), nach 10 Sekunden aufs Satellitenbild
