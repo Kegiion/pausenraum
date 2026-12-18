@@ -2,7 +2,7 @@
 
 Kleine Live-Spiele für die Kaffeepause. Einer erstellt einen Raum, alle anderen kommen per Link oder Code dazu, und dann wird gegeneinander gespielt. Ohne Konto und ohne Installation.
 
-**Spiele:** Reaktion, Tipp-Rennen, Kabelsalat, Papierflieger, Minenfeld, Wo bin ich? (alle gleichzeitig mit derselben Aufgabe) und Vier in einer Reihe (zwei spielen, der Rest schaut zu). Über die ganze Pause läuft ein Punktestand mit, dazu gibt es eine ewige Bestenliste.
+**Spiele:** Reaktion, Tipp-Rennen, Kabelsalat, Papierflieger, Minenfeld, Wo bin ich? (alle gleichzeitig mit derselben Aufgabe) und Vier in einer Reihe (zwei spielen, der Rest schaut zu). Bei „Wo bin ich?“ stellt der Host ein, ob weltweit, auf einem Kontinent oder in einem Land gespielt wird und wie viel Zeit es pro Runde gibt; mit Mapillary-Token kann man sich im Straßenbild bewegen. In die ewige Bestenliste kommen nur Runden mit „Ganze Welt“. Über die ganze Pause läuft ein Punktestand mit, dazu gibt es eine ewige Bestenliste.
 
 ## Aufbau
 
@@ -51,6 +51,7 @@ Eine Datei in `js/games/` anlegen, die `GAMES.push({...})` aufruft, und sie in `
 - `ctx.onProgress(fn)`: Zwischenstände der anderen empfangen
 - `ctx.send(typ, daten)` / `ctx.on(typ, fn)`: eigene Spielnachrichten
 - `ctx.done(wert, label, rekord)`: eigenes Endergebnis melden
+- `ctx.opts`: Einstellungen, die der Host in der Lobby gewählt hat (definiert über `options: [{ id, label, def, choices: [{ v, l, g? }] }]`)
 
 ## Grenzen
 

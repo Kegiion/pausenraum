@@ -1,5 +1,5 @@
 {
-  const ROUNDS = 5, GUESS = 45, REVEAL = 10;
+  const ROUNDS = 5, REVEAL = 10;
   const cfg = window.PAUSENRAUM_CONFIG || {};
   const TILE_MAP = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
   const ATTR_MAP = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>';
@@ -12,8 +12,50 @@
     const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a[0])) * Math.cos(rad(b[0])) * Math.sin(dLng / 2) ** 2;
     return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
   };
-  // Wie bei bekannten Geo-Ratespielen: 5000 Punkte bei Volltreffer, nach ~1500 km noch gut ein Drittel
-  const points = d => Math.round(5000 * Math.exp(-d / 1500));
+  // 5000 Punkte bei Volltreffer. Der Maßstab richtet sich nach der Größe des Gebiets:
+  // weltweit sind nach 1500 km noch gut ein Drittel übrig, in einem Land entsprechend weniger Kilometer.
+  const points = (d, scale) => Math.round(5000 * Math.exp(-d / scale));
+
+  // Regionen: ganze Welt, Kontinente und Länder mit genug Orten
+  const LAND = window.GEO_LAENDER, ORTE = window.GEO_ORTE;
+  const contOf = o => LAND[o[3]][1];
+  const KONT = ['Europa', 'Asien', 'Afrika', 'Nordamerika', 'Südamerika', 'Ozeanien'];
+  const count = {};
+  ORTE.forEach(o => { count[o[3]] = (count[o[3]] || 0) + 1; });
+  const REGIONS = [{ v: 'welt', l: 'Ganze Welt' }]
+    .concat(KONT.map(k => ({ v: 'k:' + k, l: k, g: 'Kontinent' })))
+    .concat(Object.keys(count).filter(cc => count[cc] >= 5).sort((a, b) => LAND[a][0].localeCompare(LAND[b][0], 'de')).map(cc => ({ v: 'l:' + cc, l: LAND[cc][0], g: 'Land' })));
+  const poolFor = region => region.startsWith('l:') ? ORTE.filter(o => o[3] === region.slice(2))
+    : region.startsWith('k:') ? ORTE.filter(o => contOf(o) === region.slice(2)) : ORTE;
+  // Fünf Orte ziehen: weltweit erst Kontinent, dann Land, dann Stadt, damit es abwechslungsreich bleibt
+  const pickSpots = (rng, region) => {
+    const pool = poolFor(region);
+    const used = new Set(), usedCc = new Set(), out = [];
+    const weighted = (items, w) => { const ws = items.map(w), t = ws.reduce((a, b) => a + b, 0); let x = rng() * t; for (let i = 0; i < items.length; i++) { x -= ws[i]; if (x <= 0) return items[i]; } return items[items.length - 1]; };
+    for (let i = 0; i < ROUNDS; i++) {
+      for (let tries = 0; tries < 60; tries++) {
+        let cand = pool;
+        if (region === 'welt') { const k = KONT[Math.floor(rng() * KONT.length)]; cand = cand.filter(o => contOf(o) === k); }
+        if (!region.startsWith('l:')) {
+          const ccs = [...new Set(cand.map(o => o[3]))];
+          const fresh = ccs.filter(c => !usedCc.has(c));
+          const cc = weighted(fresh.length && tries < 30 ? fresh : ccs, c => Math.sqrt(count[c]));
+          cand = cand.filter(o => o[3] === cc);
+        }
+        const o = cand[Math.floor(rng() * cand.length)];
+        if (o && !used.has(o)) { used.add(o); usedCc.add(o[3]); out.push(o); break; }
+      }
+    }
+    return out;
+  };
+  // Größte Entfernung im Gebiet bestimmt den Punkte-Maßstab
+  const scaleFor = region => {
+    if (region === 'welt') return 1500;
+    const pool = poolFor(region);
+    let D = 0;
+    for (let i = 0; i < pool.length; i++) for (let j = i + 1; j < pool.length; j++) D = Math.max(D, km(pool[i], pool[j]));
+    return Math.max(15, D / 10);
+  };
   const fmtKm = d => d < 1 ? Math.round(d * 1000) + ' m' : d < 100 ? d.toFixed(1).replace('.', ',') + ' km' : Math.round(d).toLocaleString('de-DE') + ' km';
   const fmtP = n => Math.round(n).toLocaleString('de-DE');
   const okLL = g => Array.isArray(g) && g.length === 2 && g.every(v => typeof v === 'number' && Number.isFinite(v)) && Math.abs(g[0]) <= 90 && Math.abs(g[1]) <= 540;
@@ -30,14 +72,17 @@
   const findImage = async (lat, lng, pick) => {
     for (const d of [0.004, 0.012, 0.03]) {
       const bbox = [lng - d, lat - d, lng + d, lat + d].map(v => v.toFixed(5)).join(',');
-      const url = `https://graph.mapillary.com/images?access_token=${encodeURIComponent(cfg.mapillaryToken)}&fields=id,computed_geometry,is_pano&bbox=${bbox}&limit=60`;
+      const url = `https://graph.mapillary.com/images?access_token=${encodeURIComponent(cfg.mapillaryToken)}&fields=id,computed_geometry,is_pano&bbox=${bbox}&limit=100`;
       const r = await fetch(url);
       if (!r.ok) throw new Error('Mapillary ' + r.status);
       const j = await r.json();
       const list = (j.data || []).filter(x => x && x.id && x.computed_geometry && Array.isArray(x.computed_geometry.coordinates));
       if (list.length) {
-        const pano = list.filter(x => x.is_pano);
-        const from = pano.length ? pano : list;
+        // Nah am bekannten Platz bleiben, 360°-Bilder bevorzugen
+        const dist = x => { const [lo, la] = x.computed_geometry.coordinates; return (la - lat) ** 2 + ((lo - lng) * Math.cos(rad(lat))) ** 2; };
+        const near = list.sort((a, b) => dist(a) - dist(b)).slice(0, 15);
+        const pano = near.filter(x => x.is_pano);
+        const from = pano.length ? pano : near;
         const x = from[Math.floor(pick * from.length)];
         const [lo, la] = x.computed_geometry.coordinates;
         return { id: String(x.id), lat: la, lng: lo };
@@ -47,22 +92,28 @@
   };
 
   GAMES.push({
-    id: 'geo', name: 'Wo bin ich?', better: 'high', limit: ROUNDS * (GUESS + REVEAL) + 30,
+    id: 'geo', name: 'Wo bin ich?', better: 'high', limit: o => ROUNDS * (+o.zeit + REVEAL) + 30,
+    options: [
+      { id: 'region', label: 'Region', def: 'welt', choices: REGIONS },
+      { id: 'zeit', label: 'Zeit pro Runde', def: '60', choices: [{ v: '30', l: '30 Sekunden' }, { v: '60', l: '1 Minute' }, { v: '90', l: '1,5 Minuten' }, { v: '120', l: '2 Minuten' }] }
+    ],
     fmt: v => fmtP(v) + ' Punkte',
     tag: '1–20 Spieler · 5 Min.',
-    blurb: 'Ihr landet alle am selben Ort irgendwo auf der Welt. Setzt eure Nadel auf der Karte: Wer am nächsten dran ist, gewinnt.',
+    blurb: 'Ihr landet alle in derselben Stadt, weltweit, auf einem Kontinent oder in einem Land. Wer seine Nadel am nächsten setzt, gewinnt.',
     how: cfg.mapillaryToken
-      ? 'Fünf Runden. Schau dich im Straßenbild um, dann setz deine Nadel auf der Weltkarte unten rechts und gib deinen Tipp ab. Je näher dran, desto mehr Punkte (bis zu 5000 pro Runde). Nach jeder Runde siehst du, wo alle getippt haben.'
-      : 'Fünf Runden. Schau dir das Satellitenbild an (zoomen und verschieben geht), dann setz deine Nadel auf der Weltkarte unten rechts und gib deinen Tipp ab. Je näher dran, desto mehr Punkte (bis zu 5000 pro Runde). Nach jeder Runde siehst du, wo alle getippt haben.',
+      ? 'Fünf Runden, immer mitten in einer bekannten Stadt. Schau dich im Straßenbild um (ziehen zum Drehen, mit den Pfeilen im Bild oder den Pfeiltasten läufst du die Straße entlang), dann setz deine Nadel auf der Weltkarte unten rechts und gib deinen Tipp ab. Je näher dran, desto mehr Punkte (bis zu 5000 pro Runde). Nach jeder Runde siehst du, wo alle getippt haben.'
+      : 'Fünf Runden, immer mitten in einer bekannten Stadt. Schau dir das Satellitenbild an (zoomen und verschieben geht), dann setz deine Nadel auf der Weltkarte unten rechts und gib deinen Tipp ab. Je näher dran, desto mehr Punkte (bis zu 5000 pro Runde). Nach jeder Runde siehst du, wo alle getippt haben.',
     art: `<svg viewBox="0 0 200 120" aria-hidden="true"><rect x="0" y="0" width="200" height="120" fill="#2b4a6b"/><path d="M14 40c14-12 34-16 48-8s12 22 26 22 18-20 34-22 30 8 40 20v12c-12 8-24 4-34 10s-12 22-30 22-26-14-40-12-26 14-40 8-12-20-4-28z" fill="#3ddc84" opacity=".55"/><path d="M70 50 L120 78" stroke="#fff8e6" stroke-width="3" stroke-dasharray="6 5"/><circle cx="120" cy="78" r="9" fill="#fff8e6" stroke="#1d1129" stroke-width="3"/><path d="M70 50c0-10 14-10 14 0 0 7-7 12-7 18 0-6-7-11-7-18z" transform="translate(-7 -18)" fill="#ff5a4e" stroke="#1d1129" stroke-width="2.5"/><path d="M150 30c0-10 14-10 14 0 0 7-7 12-7 18 0-6-7-11-7-18z" transform="translate(-7 -18)" fill="#ffcf3f" stroke="#1d1129" stroke-width="2.5"/></svg>`,
     mount(stage, ctx) {
       if (!window.L) { stage.innerHTML = '<p class="gwait">Die Kartenbibliothek konnte nicht geladen werden.</p>'; ctx.done(null, 'Karte fehlt', null); return; }
       const L = window.L;
       const me = ctx.me.id;
       // Gemeinsame Orte aus dem Startwert, leicht verschoben, damit es nicht immer derselbe Platz ist
-      const pool = window.GEO_ORTE.slice();
-      for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(ctx.rng() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-      const spots = pool.slice(0, ROUNDS).map(([lat, lng, name]) => ({ lat: lat + (ctx.rng() - 0.5) * 0.004, lng: lng + (ctx.rng() - 0.5) * 0.006, name, pick: ctx.rng() }));
+      const opt = ctx.opts || {};
+      const region = REGIONS.some(x => x.v === opt.region) ? opt.region : 'welt';
+      const GUESS = [30, 60, 90, 120].includes(+opt.zeit) ? +opt.zeit : 60;
+      const scale = scaleFor(region);
+      const spots = pickSpots(ctx.rng, region).map(([lat, lng, name, cc]) => ({ lat: lat + (ctx.rng() - 0.5) * 0.003, lng: lng + (ctx.rng() - 0.5) * 0.004, name: region.startsWith('l:') ? name : `${name}, ${LAND[cc][0]}`, pick: ctx.rng() }));
       const street = !!cfg.mapillaryToken;
       const chooser = ctx.players[0].id;
       const imgs = [];          // Straßenbild je Runde: { id, lat, lng } oder { sat: 1 }
@@ -84,6 +135,9 @@
       // Karte zum Tippen
       const gmap = L.map($('.gm'), { worldCopyJump: true, minZoom: 1, zoomControl: true }).setView([30, 10], 1);
       L.tileLayer(TILE_MAP, { attribution: ATTR_MAP, subdomains: 'abcd', maxZoom: 18 }).addTo(gmap);
+      const home = region === 'welt' ? null : L.latLngBounds(poolFor(region).map(o => [o[0], o[1]])).pad(0.2);
+      const homeMap = () => (home ? gmap.fitBounds(home, { animate: false }) : gmap.setView([30, 10], 1, { animate: false }));
+      homeMap();
       let myPin = null;
       gmap.on('click', e => {
         if (phase !== 'guess' || submitted) return;
@@ -112,7 +166,7 @@
         for (let i = 0; i <= r && i < ROUNDS; i++) {
           if (i === r && phase === 'guess') break;
           const g = guesses[id]?.[i];
-          if (okLL(g)) s += points(km(g, answer(i)));
+          if (okLL(g)) s += points(km(g, answer(i)), scale);
         }
         return s;
       };
@@ -163,7 +217,7 @@
       const tick = () => {
         if (phase !== 'guess') return;
         const left = Math.max(0, Math.ceil((tEnd - performance.now()) / 1000));
-        $('.gt').textContent = `0:${String(left).padStart(2, '0')}`;
+        $('.gt').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
         // Ohne Straßenbild nach 8 Sekunden aufs Satellitenbild ausweichen
         if (street && !imgs[r] && performance.now() > tEnd - (GUESS - 8) * 1000) { imgs[r] = { sat: 1 }; showView(); }
         if (left <= 0) { submit(); reveal(); }
@@ -176,7 +230,7 @@
         if (myPin) { gmap.removeLayer(myPin); myPin = null; }
         $('.georev').hidden = true; $('.geoview').hidden = false; mapBox.hidden = false;
         sub.disabled = true; sub.textContent = 'Nadel setzen';
-        gmap.setView([30, 10], 1); resizeMap();
+        homeMap(); timers.push(setTimeout(() => { gmap.invalidateSize(); if (!mine) homeMap(); }, 60)); resizeMap();
         tEnd = performance.now() + GUESS * 1000;
         hud(); tick(); showView(); send();
       };
@@ -199,7 +253,7 @@
         const rows = ctx.players.map(p => {
           const g = guesses[p.id]?.[r];
           const d = okLL(g) ? km(g, ans) : null;
-          return { p, d, pts: d == null ? 0 : points(d), tot: scoreOf(p.id) };
+          return { p, d, pts: d == null ? 0 : points(d, scale), tot: scoreOf(p.id) };
         });
         const final = phase === 'done';
         rows.sort((a, b) => final ? b.tot - a.tot : b.pts - a.pts);
@@ -235,7 +289,7 @@
         phase = 'done';
         revealList(); hud(); send();
         const total = scoreOf(me);
-        ctx.done(total, `${fmtP(total)} Punkte`, total > 0 ? total : null);
+        ctx.done(total, `${fmtP(total)} Punkte`, total > 0 && region === 'welt' ? total : null);
       };
 
       ctx.onProgress((id, x) => {

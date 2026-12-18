@@ -31,7 +31,10 @@
   let names = {};               // bekannte Namen, auch von Leuten, die schon weg sind
   let hostTimers = [], game = null, beat = 0;
 
-  const fresh = () => ({ v: 0, phase: 'lobby', game: 'reaktion', seed: 0, round: 0, parts: [], results: {}, gained: {}, totals: {}, by: me.id });
+  const fresh = () => ({ v: 0, phase: 'lobby', game: 'reaktion', seed: 0, round: 0, parts: [], results: {}, gained: {}, totals: {}, opts: {}, by: me.id });
+  // Einstellungen eines Spiels (vom Host in der Lobby gewählt), mit Standardwerten aufgefüllt
+  const optsOf = (g, st = S) => Object.fromEntries((g?.options || []).map(o => [o.id, st?.opts?.[g.id]?.[o.id] ?? o.def]));
+  const limitOf = g => (typeof g?.limit === 'function' ? g.limit(optsOf(g)) : g?.limit) || 120;
   const sorted = () => [...peers].sort((a, b) => (a.j - b.j) || (a.id < b.id ? -1 : 1));
   const hostId = () => sorted()[0]?.id || me.id;
   const isHost = () => hostId() === me.id;
@@ -54,7 +57,7 @@
     if (!isHost() || !S) return;
     const g = byId[S.game];
     if (S.phase === 'countdown') hostTimers.push(setTimeout(() => { if (S.phase === 'countdown') setS({ phase: 'play' }); }, COUNTDOWN));
-    if (S.phase === 'countdown' || S.phase === 'play') hostTimers.push(setTimeout(() => endRound(), COUNTDOWN + (g?.limit || 120) * 1000 + 3000));
+    if (S.phase === 'countdown' || S.phase === 'play') hostTimers.push(setTimeout(() => endRound(), COUNTDOWN + limitOf(g) * 1000 + 3000));
   };
   const startRound = gid => {
     const g = byId[gid];
@@ -141,9 +144,16 @@
     }
     const gained = {};
     if (d.gained && typeof d.gained === 'object') for (const [id, p] of Object.entries(d.gained)) if (typeof p === 'number') gained[id] = p;
+    const opts = {};
+    if (d.opts && typeof d.opts === 'object') for (const g of GAMES) {
+      const o = d.opts[g.id];
+      if (!g.options || !o || typeof o !== 'object') continue;
+      opts[g.id] = {};
+      for (const op of g.options) if (op.choices.some(c => c.v === o[op.id])) opts[g.id][op.id] = o[op.id];
+    }
     return {
       v: d.v, phase: ['lobby', 'countdown', 'play', 'results'].includes(d.phase) ? d.phase : 'lobby', game: d.game,
-      seed: d.seed >>> 0, round: d.round | 0, parts: ids(d.parts), results, gained, totals, by: String(d.by || '')
+      seed: d.seed >>> 0, round: d.round | 0, parts: ids(d.parts), results, gained, totals, opts, by: String(d.by || '')
     };
   };
 
@@ -192,7 +202,7 @@
       let pgTimer = 0, pgLast = 0, pgPending = null;
       const flushPg = () => { pgTimer = 0; pgLast = performance.now(); if (pgPending) { send('pg', pgPending); pgPending = null; } };
       const ctx = {
-        seed: S.seed, rng: PR.rng(S.seed), round, isPlayer: game.isPlayer, startAt,
+        seed: S.seed, rng: PR.rng(S.seed), round, isPlayer: game.isPlayer, startAt, opts: optsOf(g),
         me: { id: me.id, name: me.name, color: me.color },
         players: S.parts.map(id => ({ id, name: nameOf(id), color: colorOf(id) })),
         name: nameOf, color: colorOf, present,
@@ -313,12 +323,32 @@
     const anim = firstTime('lobby|' + S.round);
     $('#main').innerHTML = `<div class="lobby${anim ? ' anim' : ''}"><h2>${host ? 'Wähle ein Spiel' : `${esc(nameOf(hostId()))} wählt das Spiel`}</h2>
       <div class="pick">${GAMES.map((x, i) => `<button style="--i:${i}" class="pcard${x.id === S.game ? ' sel' : ''}" data-game="${x.id}" ${host ? '' : 'disabled'}><span class="art">${x.art}</span><span class="pt"><b>${esc(x.name)}</b><small>${esc(x.tag)}</small><span>${esc(x.blurb)}</span></span></button>`).join('')}</div>
-      <div class="startbar">${host
+      <div class="startbar">${optionsBar(g, host)}${host
         ? (n < (g.min || 1) ? `<p>${esc(g.name)} braucht mindestens ${g.min} Leute. Teile den Raum-Link!</p>`
           : `<button class="btn big" data-start>${esc(g.name)} starten</button><p>${n === 1 ? 'Du bist noch allein. Teile den Link, oder spiel schon mal eine Runde.' : g.pick ? 'Zwei aus dem Raum spielen, der Rest schaut zu.' : `Alle ${n} spielen mit.`}</p>`)
         : `<p>Warte auf den Start …</p>`}</div></div>`;
   };
 
+  const optionsBar = (g, host) => {
+    if (!g.options) return '';
+    const cur = optsOf(g);
+    return `<div class="opts">${g.options.map(o => {
+      const c = o.choices.find(x => x.v === cur[o.id]);
+      if (!host) return `<span class="opt"><small>${esc(o.label)}</small><em>${esc(c ? c.l : '')}</em></span>`;
+      const groups = [];
+      for (const x of o.choices) { const gname = x.g || ''; let grp = groups.find(q => q.n === gname); if (!grp) groups.push(grp = { n: gname, l: [] }); grp.l.push(x); }
+      const optHtml = x => `<option value="${esc(x.v)}"${x.v === cur[o.id] ? ' selected' : ''}>${esc(x.l)}</option>`;
+      return `<label class="opt"><small>${esc(o.label)}</small><select data-opt="${esc(o.id)}">${groups.map(q => q.n ? `<optgroup label="${esc(q.n)}">${q.l.map(optHtml).join('')}</optgroup>` : q.l.map(optHtml).join('')).join('')}</select></label>`;
+    }).join('')}</div>`;
+  };
+  $('#main').addEventListener('change', e => {
+    const sel = e.target.closest('select[data-opt]');
+    if (!sel || !isHost() || !S || S.phase !== 'lobby') return;
+    const g = byId[S.game];
+    const op = g?.options?.find(o => o.id === sel.dataset.opt);
+    if (!op || !op.choices.some(c => c.v === sel.value)) return;
+    setS({ opts: { ...S.opts, [g.id]: { ...optsOf(g), [op.id]: sel.value } } });
+  });
   $('#main').addEventListener('click', e => {
     if (!isHost() || !S) return;
     const pc = e.target.closest('[data-game]');
