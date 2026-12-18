@@ -229,6 +229,7 @@
         if (mly.isSupported && !mly.isSupported()) return satFallback(i, 'gl');
         try {
           if (!viewer) viewer = new mly.Viewer({ accessToken: cfg.mapillaryToken, container: mlyEl, component: { cover: false } });
+          else viewer.resize();
           // Lädt das Bild nicht (z. B. Bildserver gesperrt), nach 10 Sekunden aufs Satellitenbild
           await Promise.race([viewer.moveTo(im.id), new Promise((_, rej) => setTimeout(() => rej(new Error('Zeitüberschreitung')), 10000))]);
           if (r === i && viewMode === 'mly' + i) loadEl.hidden = true;

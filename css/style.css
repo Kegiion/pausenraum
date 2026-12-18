@@ -300,7 +300,7 @@ ol.top li.empty{color:#c4b5d1;font-size:14px}
 .gnote{margin:0;background:var(--coral);color:#fff;font-weight:600;font-size:15px;border-radius:12px;padding:8px 12px;animation:rise .35s var(--spring) both}
 .geobox{position:relative;height:clamp(380px,62vh,620px);border-radius:16px;overflow:hidden;background:var(--deep)}
 .geoview{position:absolute;inset:0;z-index:0}
-.gsat,.gmly{position:absolute;inset:0}
+.geoview > .gsat,.geoview > .gmly,.geoview > .gmly.mapillary-viewer{position:absolute;inset:0;width:auto;height:auto}
 .gload{position:absolute;inset:0;display:grid;place-items:center;margin:0;font-size:18px;color:var(--paper);pointer-events:none;animation:blink 1.2s infinite}
 .geomap{position:absolute;right:10px;bottom:10px;z-index:2;width:260px;height:190px;display:flex;flex-direction:column;background:var(--deep);border:3px solid var(--edge);border-radius:14px;overflow:hidden;transition:width .25s var(--spring),height .25s var(--spring);box-shadow:4px 4px 0 rgba(0,0,0,.35)}
 .geomap .gm{flex:1;min-height:0}
