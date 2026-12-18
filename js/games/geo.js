@@ -1,7 +1,9 @@
 {
   const ROUNDS = 5, REVEAL = 10;
   const cfg = window.PAUSENRAUM_CONFIG || {};
-  const TILE_MAP = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
+  const TILE_MAP = cfg.cartoKey
+    ? 'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key=' + encodeURIComponent(cfg.cartoKey)
+    : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
   const ATTR_MAP = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>';
   const TILE_SAT = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
   const ATTR_SAT = 'Bilder &copy; Esri, Maxar, Earthstar Geographics';

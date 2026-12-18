@@ -32,7 +32,8 @@ supabase/002-geo.sql Nachtrag für „Wo bin ich?“, falls setup.sql schon lief
 3. Unter **Project Settings → API** die **Project URL** und den **anon/publishable key** in `config.js` eintragen. Niemals den `service_role`- oder `secret`-Schlüssel verwenden, der Schlüssel in `config.js` ist öffentlich sichtbar.
 4. Wurde `setup.sql` schon vor „Wo bin ich?“ ausgeführt: zusätzlich `supabase/002-geo.sql` ausführen.
 5. Optional für Straßenbilder in „Wo bin ich?“: unter [mapillary.com/dashboard/developers](https://www.mapillary.com/dashboard/developers) eine App anlegen und den **Client Token** (beginnt mit `MLY|`) als `mapillaryToken` in `config.js` eintragen. Nur den Client Token, nie das Client Secret. Ohne Token zeigt das Spiel Satellitenbilder.
-6. Auf GitHub unter **Settings → Pages** als Quelle den Branch `main` und den Ordner `/ (root)` wählen.
+6. Optional: einen CARTO-Basemaps-Schlüssel als `cartoKey` in `config.js` eintragen (für die Weltkarte; ohne Schlüssel wird die freie Kachel-Adresse genutzt).
+7. Auf GitHub unter **Settings → Pages** als Quelle den Branch `main` und den Ordner `/ (root)` wählen.
 
 ## Lokal testen
 
