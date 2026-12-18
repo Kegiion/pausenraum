@@ -4,6 +4,6 @@
 // NIEMALS den "service_role"- oder "secret"-Schlüssel hier eintragen!
 // Bleiben beide Felder leer, läuft die Seite im Demo-Modus: Räume funktionieren dann nur zwischen Tabs im selben Browser.
 window.PAUSENRAUM_CONFIG = {
-  supabaseUrl: '',
-  supabaseKey: ''
+  supabaseUrl: 'https://ddsltpawyprfkvlpsdsw.supabase.co',
+  supabaseKey: 'sb_publishable_gLu9C8XDsybpKE217AfjkA_l-xc9UzQ'
 };
